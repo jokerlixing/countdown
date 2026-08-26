@@ -280,7 +280,8 @@ export function openPanelWindow(): void {
     minHeight: 176,
     resizable: true,
     alwaysOnTop: true,
-    skipTaskbar: true
+    // 面板在任务栏驻留：可最小化到任务栏，关闭也不进托盘
+    skipTaskbar: false
   })
   windows.set(key, win)
   win.on('closed', () => windows.delete(key))

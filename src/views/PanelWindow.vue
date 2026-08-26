@@ -68,6 +68,7 @@ function onDrop(targetId: string): void {
       <span class="h-icon">🧩</span>
       <span class="h-label">整合面板</span>
       <span v-if="tasks.runningCount" class="h-badge num">{{ tasks.runningCount }}↻</span>
+      <button class="win-btn" title="最小化到任务栏" @click="api.minimizeCurrentWindow()">─</button>
       <button class="close" title="关闭" @click="api.closeCurrentWindow()">✕</button>
     </div>
 
@@ -157,13 +158,25 @@ function onDrop(targetId: string): void {
   border-radius: 999px;
   animation: soft-pulse 2s ease-in-out infinite;
 }
-.close {
+.win-btn {
   -webkit-app-region: no-drag;
   margin-left: auto;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border-radius: 6px;
-  font-size: 9.5px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.win-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.close {
+  -webkit-app-region: no-drag;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
   color: var(--text-faint);
 }
 .close:hover {

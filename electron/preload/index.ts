@@ -50,6 +50,7 @@ const desktopAPI = {
   openPanelWindow: (): Promise<void> => ipcRenderer.invoke('window:open-panel'),
   closeCurrentWindow: (): Promise<void> => ipcRenderer.invoke('window:close-current'),
   minimize: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
+  minimizeCurrentWindow: (): Promise<void> => ipcRenderer.invoke('window:minimize-current'),
   close: (): Promise<void> => ipcRenderer.invoke('window:close'),
   hide: (): Promise<void> => ipcRenderer.invoke('window:hide'),
   show: (): Promise<void> => ipcRenderer.invoke('window:show'),
