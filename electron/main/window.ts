@@ -1,6 +1,7 @@
 import { BrowserWindow, screen, app } from 'electron'
 import path from 'path'
 import { configStore } from './store'
+import { log } from './logger'
 
 export type WindowMode =
   | 'dashboard'
@@ -70,6 +71,15 @@ function loadRenderer(win: BrowserWindow, query: string): void {
   }
 }
 
+/** 渲染进程崩溃后窗口冻结且收不到任何 IPC 更新，自动重载自愈，避免悬浮窗残留旧画面 */
+function attachSelfHealing(win: BrowserWindow, tag: string): void {
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit') return
+    log.error(`renderer gone (${details.reason}), reloading window [${tag}]`)
+    if (!win.isDestroyed()) win.webContents.reloadIgnoringCache()
+  })
+}
+
 export function getMainWindow(): BrowserWindow | null {
   const w = windows.get('main')
   return w && !w.isDestroyed() ? w : null
@@ -135,6 +145,7 @@ export function createMainWindow(): BrowserWindow {
   })
 
   loadRenderer(win, '?view=dashboard')
+  attachSelfHealing(win, 'main')
   attachSmokeTest(win)
   return win
 }
@@ -203,6 +214,7 @@ export function openTaskWindow(taskId: string, mode: 'float' | 'mini' | 'screen'
   windows.set(key, win)
   win.on('closed', () => windows.delete(key))
   loadRenderer(win, `?view=task&id=${taskId}&mode=${mode}`)
+  attachSelfHealing(win, key)
   if (mode === 'screen') {
     win.once('ready-to-show', () => {
       win.setFullScreen(true)
@@ -236,6 +248,7 @@ export function openProgressWindow(kind: 'all' | 'year' | 'month' | 'today'): vo
   windows.set(key, win)
   win.on('closed', () => windows.delete(key))
   loadRenderer(win, `?view=progress&kind=${kind}`)
+  attachSelfHealing(win, key)
 }
 
 /** 所有提醒任务整合悬浮窗 */
@@ -260,6 +273,7 @@ export function openTasksWindow(): void {
   windows.set(key, win)
   win.on('closed', () => windows.delete(key))
   loadRenderer(win, '?view=tasks')
+  attachSelfHealing(win, key)
 }
 
 /** 整合面板：全部任务 + 年/月/日进度合并到一个正方形小悬浮窗 */
@@ -286,6 +300,16 @@ export function openPanelWindow(): void {
   windows.set(key, win)
   win.on('closed', () => windows.delete(key))
   loadRenderer(win, '?view=panel')
+  attachSelfHealing(win, key)
+}
+
+/** 任务被删除（手动或到期自动消失）时，由主进程直接关闭它的全部悬浮小窗兜底，避免残留 */
+export function closeTaskWindows(taskId: string): void {
+  for (const [key, win] of windows) {
+    if (key.startsWith(`task-${taskId}-`) && !win.isDestroyed()) {
+      win.close()
+    }
+  }
 }
 
 export function closeCurrent(win: BrowserWindow): void {

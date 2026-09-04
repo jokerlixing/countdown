@@ -10,12 +10,15 @@ const api = window.desktopAPI
 
 const task = computed(() => tasks.getTask(props.taskId))
 
-// 任务消失（完成 30 秒自动删除或被手动删除）时自动关闭悬浮窗，避免残留无效窗口
-watch(task, (t) => {
-  if (!t && tasks.loaded) {
-    void api.closeCurrentWindow()
-  }
-})
+// 任务消失（完成 30 秒自动删除或被手动删除）时自动关闭悬浮窗，避免残留无效窗口；
+// 监听"列表已加载且任务不存在"并 immediate 触发，覆盖窗口刚打开时任务就已被删除的情况
+watch(
+  () => tasks.loaded && !task.value,
+  (gone) => {
+    if (gone) void api.closeCurrentWindow()
+  },
+  { immediate: true }
+)
 
 onMounted(() => {
   // Esc 退出全屏窗口；悬浮/极简用鼠标操作

@@ -5,7 +5,7 @@ import { app, BrowserWindow } from 'electron'
 import { configStore } from './store'
 import { notify } from './tray'
 import { log } from './logger'
-import { showMainWindowToFront } from './window'
+import { showMainWindowToFront, closeTaskWindows } from './window'
 import type { Task, TaskType, TaskStatus } from '../../shared/types'
 
 export type { Task, TaskType, TaskStatus }
@@ -28,19 +28,19 @@ export function loadTasks(): void {
   } catch {
     tasks = []
   }
-  // 启动时校正：已完成的任务不再重新出现，已过期的运行任务标记为结束
+  // 启动时校正：已完成或已到期的任务不再重新出现（到期任务不补发提醒）
   const now = Date.now()
-  tasks = tasks.filter((t) => t.status !== 'finished')
+  tasks = tasks.filter((t) => {
+    if (t.status === 'finished') return false
+    if (t.type === 'date') {
+      const target = taskTargetTime(t)
+      return target === null || target > now
+    }
+    return !((t.type === 'duration' || t.type === 'datetime') && t.endTime !== null && t.endTime <= now)
+  })
   for (const t of tasks) {
     if (t.type === 'datetime') {
       if (t.targetTime === undefined || t.targetTime === null) t.targetTime = null
-    }
-    if (t.status === 'running') {
-      if ((t.type === 'duration' || t.type === 'datetime') && t.endTime !== null && t.endTime <= now) {
-        t.status = 'finished'
-        t.remainingMs = 0
-        t.endTime = null
-      }
     }
   }
   saveTasks()
@@ -89,10 +89,22 @@ function snapshot(): Task[] {
   })
 }
 
-function tick(): void {
+export function tick(): void {
   const now = Date.now()
   let changed = false
   for (const t of tasks) {
+    // 日期倒计时状态恒为 idle，到期点为 targetDate 当天 23:59:59，到点同样触发提醒与自动消失
+    if (t.type === 'date' && t.status !== 'finished') {
+      const target = taskTargetTime(t)
+      if (target !== null && target <= now) {
+        t.remainingMs = 0
+        t.endTime = null
+        t.status = 'finished'
+        changed = true
+        onTaskFinished(t)
+      }
+      continue
+    }
     if (
       t.status === 'running' &&
       (t.type === 'duration' || t.type === 'datetime') &&
@@ -136,6 +148,8 @@ function scheduleAutoHide(id: string): void {
         tasks = tasks.filter((x) => x.id !== id)
         saveTasks()
         broadcast()
+        // 主进程直接关闭该任务的悬浮窗，不依赖渲染端响应，避免偶发残留
+        closeTaskWindows(id)
       }
     }, AUTO_HIDE_MS)
   )
@@ -248,6 +262,7 @@ export function deleteTask(id: string): void {
   tasks = tasks.filter((t) => t.id !== id)
   saveTasks()
   broadcast()
+  closeTaskWindows(id)
 }
 
 /** 重命名任务（含运行中） */
